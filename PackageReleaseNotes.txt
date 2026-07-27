@@ -1,5 +1,6 @@
-# 2.6.0 (11 May 2026)
-- #1455 Fix request storing when RequestLogExpirationDuration is set [bug]  [bug]
-- #1454 No requests stored in Standalone when RequestLogExpirationDuration is set [bug]
+# 2.13.0 (19 July 2026)
+- #1488 feat(xunit logging): TestOutputHelperWireMockLogger [feature]
+- #1490 Fix: Fully respect configured custom admin path (merge PR #1483) [feature]
+- #1482 WireMock.Minimal.Owin does not respect custom pathing for determining admin paths [bug]
 
 The full release notes can be found here: https://github.com/wiremock/WireMock.Net/blob/master/CHANGELOG.md

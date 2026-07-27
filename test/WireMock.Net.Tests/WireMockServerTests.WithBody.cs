@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using JsonConverter.System.Text.Json;
 using WireMock.Matchers;
+using WireMock.Net.Xunit;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using WireMock.Server;
@@ -50,6 +51,81 @@ public partial class WireMockServerTests
 
         // Assert
         response.Should().BeEquivalentTo("{\"first_name\":\"John\",\"last_name\":\"Smith\"}");
+    }
+
+    [Fact]
+    public async Task WireMockServer_WithBodyAsJson_WithJsonPartialWildcardMatcher()
+    {
+        // Arrange
+        using var server = WireMockServer.Start(new WireMockServerSettings
+        {
+            Logger = new TestOutputHelperWireMockLogger(testOutputHelper)
+        });
+        server
+            .Given(
+                Request.Create()
+                    .WithPath("/test")
+                    .UsingPost()
+                    .WithBody(new JsonPartialWildcardMatcher(
+                        new
+                        {
+                            date = @"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$",
+                            id = 1
+                        },
+                        ignoreCase: true,
+                        regex: true
+                    )
+                )
+            )
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody("matched"));
+
+        // Act
+        var requestUri = new Uri($"http://localhost:{server.Port}/test");
+
+        var response = await server.CreateClient().PostAsync(requestUri, new StringContent("{\"date\":\"2026-06-09T22:23:18.53421+00:00\",\"id\":1}"), _ct);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        server.Stop();
+    }
+
+    [Fact]
+    public async Task WireMockServer_WithBodyAsJson_WithSystemTextJsonPartialWildcardMatcher()
+    {
+        // Arrange
+        using var server = WireMockServer.Start(new WireMockServerSettings
+        {
+            Logger = new TestOutputHelperWireMockLogger(testOutputHelper),
+            DefaultJsonSerializer = new SystemTextJsonConverter()
+        });
+        server
+            .Given(
+                Request.Create()
+                    .WithPath("/test")
+                    .UsingPost()
+                    .WithBody(new SystemTextJsonPartialWildcardMatcher(
+                        new
+                        {
+                            date = @"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$",
+                            id = 1
+                        },
+                        ignoreCase: true,
+                        regex: true
+                    )
+                )
+            )
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody("matched"));
+
+        // Act
+        var requestUri = new Uri($"http://localhost:{server.Port}/test");
+
+        var response = await server.CreateClient().PostAsync(requestUri, new StringContent("{\"date\":\"2026-06-09T22:23:18.53421+00:00\",\"id\":1}"), _ct);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        server.Stop();
     }
 
     [Fact]
@@ -232,9 +308,13 @@ public partial class WireMockServerTests
     public async Task WireMockServer_WithBodyAsJson_Using_PostAsync_And_JsonPartialWildcardMatcher_And_SystemTextJson_ShouldMatch()
     {
         // Arrange
-        using var server = WireMockServer.Start(x => x.DefaultJsonSerializer = new SystemTextJsonConverter());
+        using var server = WireMockServer.Start(settings =>
+        {
+            settings.Logger = new TestOutputHelperWireMockLogger(testOutputHelper);
+            settings.DefaultJsonSerializer = new SystemTextJsonConverter();
+        });
 
-        var matcher = new JsonPartialWildcardMatcher(new { id = "^[a-f0-9]{32}-[0-9]$" }, ignoreCase: true, regex: true);
+        var matcher = new SystemTextJsonPartialWildcardMatcher(new { id = "^[a-f0-9]{32}-[0-9]$" }, ignoreCase: true, regex: true);
         server.Given(Request.Create()
             .WithHeader("Content-Type", "application/json*")
             .UsingPost()

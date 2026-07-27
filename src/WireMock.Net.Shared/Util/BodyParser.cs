@@ -1,11 +1,11 @@
 // Copyright © WireMock.Net
 
-using System.Linq;
 using System.Net.Http.Headers;
 using System.Text;
 using Stef.Validation;
 using WireMock.Constants;
 using WireMock.Matchers;
+using WireMock.Serialization;
 using WireMock.Types;
 
 namespace WireMock.Util;
@@ -26,7 +26,7 @@ internal static class BodyParser
         CONNECT - No defined body semantics
         PATCH - Body supported.
     */
-    private static readonly IDictionary<string, bool> BodyAllowedForMethods = new Dictionary<string, bool>
+    private static readonly Dictionary<string, bool> BodyAllowedForMethods = new()
     {
         { HttpRequestMethod.HEAD, false },
         { HttpRequestMethod.GET, false },
@@ -129,11 +129,11 @@ internal static class BodyParser
     {
         Guard.NotNull(settings);
 
-        var bodyWithContentEncoding = await ReadBytesAsync(settings.Stream, settings.ContentEncoding, settings.DecompressGZipAndDeflate).ConfigureAwait(false);
+        var (ContentType, Bytes) = await ReadBytesAsync(settings.Stream, settings.ContentEncoding, settings.DecompressGZipAndDeflate).ConfigureAwait(false);
         var data = new BodyData
         {
-            BodyAsBytes = bodyWithContentEncoding.Bytes,
-            DetectedCompression = bodyWithContentEncoding.ContentType,
+            BodyAsBytes = Bytes,
+            DetectedCompression = ContentType,
             DetectedBodyType = BodyType.Bytes,
             DetectedBodyTypeFromContentType = DetectBodyTypeFromContentType(settings.ContentType)
         };
@@ -169,17 +169,17 @@ internal static class BodyParser
                 data.DetectedBodyType = BodyType.FormUrlEncoded;
             }
 
-            // If string is not null or empty, try to deserialize the string to a JObject
-            if (settings.DeserializeJson && JsonUtils.IsJson(data.BodyAsString))
+            // If string is not null or empty, try to deserialize the string
+            if (settings.DeserializeJson && settings.DefaultJsonConverter.IsValidJson(data.BodyAsString))
             {
                 try
                 {
-                    data.BodyAsJson = JsonUtils.DeserializeObject(data.BodyAsString);
+                    data.BodyAsJson = settings.DefaultJsonConverter.Deserialize<object>(data.BodyAsString, JsonSerializationConstants.JsonConverterOptionsWithDateParsingNone);
                     data.DetectedBodyType = BodyType.Json;
                 }
                 catch
                 {
-                    // JsonConvert failed, just ignore.
+                    // JsonConverter failed, just ignore.
                 }
             }
         }
@@ -202,7 +202,7 @@ internal static class BodyParser
         return (null, data);
     }
 
-    public static bool IsProbablyText(byte[] data)
+    private static bool IsProbablyText(byte[] data)
     {
         if (data.Length == 0)
         {
